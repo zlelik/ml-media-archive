@@ -338,14 +338,78 @@ function resizePreviewDiv(e) {
   }
 }
 
+/* OpenStreetMap tile layer.
+   Since 2026 the OpenStreetMap tile servers (tile.openstreetmap.org) block tile requests from a web browser
+   when the request has no HTTP "Referer" header. A page that is opened from the local disk (file://...)
+   never sends this header. For such pages, the OpenStreetMap servers accept the "X-Requested-With" header
+   with the name of the application instead.
+   See https://wiki.openstreetmap.org/wiki/Referer and https://operations.osmfoundation.org/policies/tiles/ */
+const OSM_TILE_URL = "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
+const OSM_APP_NAME = "ML-Media-Archive"; /* Name of this application. It is sent in the X-Requested-With header. */
+
+function createOsmTileLayer() {
+  const options = {
+    attribution: "&copy; OpenStreetMap contributors",
+    referrerPolicy: "strict-origin-when-cross-origin" /* Used when the page is opened from a web server (http:// or https://). */
+  };
+  if (window.location.protocol !== "file:") {
+    return L.tileLayer(OSM_TILE_URL, options);
+  }
+  /* The page is opened from the local disk: load each tile with fetch() and add the X-Requested-With header. */
+  const FileTileLayer = L.TileLayer.extend({
+    createTile: function (coords, done) {
+      const tile = document.createElement("img");
+      L.DomEvent.on(tile, "load", L.Util.bind(this._tileOnLoad, this, done, tile));
+      L.DomEvent.on(tile, "error", L.Util.bind(this._tileOnError, this, done, tile));
+      tile.alt = "";
+      const controller = new AbortController();
+      tile._osmFetchController = controller;
+      fetch(this.getTileUrl(coords), {
+        headers: { "X-Requested-With": OSM_APP_NAME },
+        mode: "cors",
+        credentials: "omit",
+        signal: controller.signal
+      }).then((response) => {
+        if (!response.ok) {
+          console.warn("OpenStreetMap tile server returned HTTP " + response.status + " for " + response.url);
+        }
+        return response.blob(); /* An error image is also shown, because it contains the reason of the error. */
+      }).then((blob) => {
+        tile._osmFetchController = null;
+        if (tile.getAttribute("src") !== null) {
+          return; /* Leaflet removed this tile while it was loading. */
+        }
+        const objectUrl = URL.createObjectURL(blob);
+        const revokeObjectUrl = () => { URL.revokeObjectURL(objectUrl); };
+        tile.addEventListener("load", revokeObjectUrl, { once: true });
+        tile.addEventListener("error", revokeObjectUrl, { once: true });
+        tile.src = objectUrl;
+      }).catch((error) => {
+        tile._osmFetchController = null;
+        if (error.name !== "AbortError") {
+          this._tileOnError(done, tile, error);
+        }
+      });
+      return tile;
+    }
+  });
+  const layer = new FileTileLayer(OSM_TILE_URL, options);
+  /* Stop the download of tiles that Leaflet does not need any more (for example, after a zoom or a pan). */
+  layer.on("tileunload", (event) => {
+    if (event.tile._osmFetchController) {
+      event.tile._osmFetchController.abort();
+      event.tile._osmFetchController = null;
+    }
+  });
+  return layer;
+}
+
 /* Function to initialize the map for selection */
 async function initMap() {
   if (!map) {
     map = L.map("map");
     /* Load OpenStreetMap tiles */
-    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
-      attribution: "&copy; OpenStreetMap contributors"
-    }).addTo(map);
+    createOsmTileLayer().addTo(map);
     
     /* Add Leaflet Draw control */
     drawnItems = new L.FeatureGroup();
