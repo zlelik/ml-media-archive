@@ -1675,17 +1675,30 @@ function downloadHTML(htmlContent) {
 
 /**
  * This function uses more advanced memory management to allow larger data download compare to old function downloadHTML.
+ * The data is written as an array like in the app script, but in its own <script> elements directly before the app
+ * <script> element, because the browser skips a <script> element with a longer text than maxScriptLength (white page
+ * without an error). The first data <script> element is let sourceData=[item,item,...]; and only if the data does not fit
+ * into it, the next ones are sourceData=sourceData.concat([item,item,...]); (sourceData.push(...[item,item,...]) fails for
+ * more than about 120,000 items). The declaration of sourceData in the app script is removed.
  */
 async function downloadLargeJSONAsHTML(dataToDownload) {
   logMsg(`downloadLargeJSONAsHTML started. Initial length: ${dataToDownload.length}`);
   const chunkSize = 100;
+  // Max. length (JavaScript string .length) of the text of one <script> element. Chrome and Edge skip a <script> element with
+  // a longer text: 2^29 - 24 (max. string length of their JavaScript engine V8) - 1. Firefox allows longer strings (2^30 - 2).
+  const maxScriptLength = 536870887;
   const parts = FINAL_HTML.split("{source_data}");
+  const appScriptStart = parts[0].lastIndexOf("<script>"); // the app <script> element is the last one before {source_data}
+  if ((parts.length !== 2) || (appScriptStart < 0) || (parts[0].indexOf("</script>", appScriptStart) >= 0) ||
+      !parts[0].endsWith("sourceData=") || !parts[1].startsWith(",")) {
+    throw new Error("FINAL_HTML must have sourceData={source_data}, inside the app <script> element.");
+  }
   let blobParts = [];
+  let scriptEnd = null; // end of the text of the open data <script> element (null: no data <script> element is open yet)
+  let scriptLength = 0; // length of the text of the open data <script> element
 
-  blobParts.push(parts[0]);
-  blobParts.push("[");
+  blobParts.push(parts[0].slice(0, appScriptStart));
 
-  let isFirst = true;
   let chunkIndex = 0;
 
   while (dataToDownload.length > 0) {
@@ -1702,24 +1715,47 @@ async function downloadLargeJSONAsHTML(dataToDownload) {
     // Remove cleared entries
     dataToDownload.splice(0, chunkSize);
 
-    let chunkStr = JSON.stringify(chunk);
-    chunk = null;
-    let innerChunk = chunkStr.slice(1, -1);
-    chunkStr = null;
-  
-    if (innerChunk.length > 0) {
-      if (!isFirst) blobParts.push(",");
-      blobParts.push(innerChunk);
-      isFirst = false;
+    for (let i = 0; i < chunk.length; i++) {
+      let itemStr = null;
+      try {
+        itemStr = JSON.stringify(chunk[i]);
+      } catch (e) {
+        if (!(e instanceof RangeError)) {
+          throw e;
+        }
+        // RangeError: the item is longer than the max. string length of the browser
+      }
+      if ((scriptEnd !== null) && (itemStr !== null) && (scriptLength + 1 + itemStr.length <= maxScriptLength)) {
+        blobParts.push("," + itemStr); // the item fits into the open data <script> element
+        scriptLength += 1 + itemStr.length;
+      } else {
+        // a new data <script> element (one item is never split between two data <script> elements)
+        const [start, end] = (scriptEnd === null) ? ["let sourceData=[", "];"] : ["sourceData=sourceData.concat([", "]);"];
+        if ((itemStr === null) || (start.length + itemStr.length + end.length > maxScriptLength)) {
+          const message = `The archive cannot be created. The data of the file "${chunk[i]?.fileName}" is too large` +
+            ((itemStr === null) ? "." : `: ${itemStr.length} characters (max. ${maxScriptLength - start.length - end.length}).`);
+          alert(message); // a thrown error alone is not shown to the user (see the unhandledrejection handler)
+          throw new Error(message);
+        }
+        if (scriptEnd !== null) {
+          blobParts.push(scriptEnd + "</script>");
+        }
+        blobParts.push("<script>" + start + itemStr);
+        scriptEnd = end;
+        scriptLength = start.length + itemStr.length + end.length;
+      }
     }
-    innerChunk = null;
+    chunk = null;
 
     chunkIndex++;
     await sleep(10);
   }
 
-  blobParts.push("]");
-  blobParts.push(parts[1]);
+  // close the last data <script> element (without items: let sourceData=[];)
+  blobParts.push((scriptEnd !== null) ? scriptEnd + "</script>" : "<script>let sourceData=[];</script>");
+  // sourceData is declared by the first data <script> element: remove "sourceData={source_data}," from the app script
+  blobParts.push(parts[0].slice(appScriptStart, parts[0].length - "sourceData=".length));
+  blobParts.push(parts[1].slice(1));
 
   logMsg(`downloadLargeJSONAsHTML Finished building blobParts. Total chunks: ${chunkIndex}. Final parts: ${blobParts.length}`);
 
@@ -2072,20 +2108,17 @@ async function mergeArchive() {
   for (let i = 0; i < filesToMerge.length; i++) {
     try {
       let file = filesToMerge[i];
-      let text = await file.text();
-
-      text = text.replaceAll(/^(.*)sourceData=/g, "").replaceAll(/,DUMMY_REPLACEMENT_CONST=0(.*)/g, "");
-    
-      let data = JSON.parse(text);
-      text = null;
+      let data = await readArchiveData(file);
       if (removePreview) {
         for (let obj of data) {
           obj.previewData = "";
         }
       }
   
-      // Merge directly
-      sourceDataFinal.push(...data);
+      // Merge directly (item by item, because push(...data) fails for more than about 120,000 items)
+      for (let obj of data) {
+        sourceDataFinal.push(obj);
+      }
     } catch (e) {
       logMsg(`Error processing file ${file.name}: ${e.message}`, e, true);
     }
@@ -2095,4 +2128,89 @@ async function mergeArchive() {
   // Log final result
   logMsg("Final merged array:", sourceDataFinal);
   await downloadLargeJSONAsHTML(sourceDataFinal);
+}
+
+/**
+ * Reads the data items of an archive file in the old format (all items in sourceData=[...] in the app script) and in the
+ * new format (let sourceData=[...]; and sourceData=sourceData.concat([...]); in data <script> elements, see downloadLargeJSONAsHTML).
+ * The file is read in small pieces and each item is parsed separately, because the browser cannot create a string
+ * longer than 2^29 - 24 = 536,870,888 characters (file.text() fails for archives bigger than about 512 MB).
+ */
+async function readArchiveData(file) {
+  const items = [];
+  const reader = file.stream().pipeThrough(new TextDecoderStream()).getReader();
+  const arrayStartRegex = /sourceData=\[|sourceData\.concat\(\[/g; // start of an array of items
+  const markerTailLength = "sourceData.concat([".length - 1;
+  const tokenRegex = /[{}\[\]"\\]/g; // JSON characters that change the state of the parser
+  let dataFound = false;
+  let inArray = false;  // inside an array of items
+  let depth = 0;        // depth of {} and [] inside the current item
+  let inString = false; // inside a JSON string
+  let escaped = false;  // the next character is escaped with a backslash
+  let itemPieces = [];  // text of the current item from the previous pieces of the file
+  let rest = "";        // end of the previous piece, because a start marker can be split between two pieces
+
+  while (true) {
+    const { value, done } = await reader.read();
+    if (done) {
+      break;
+    }
+    const text = rest + value;
+    rest = "";
+    let pos = 0;
+    let itemStart = 0;
+    while (pos < text.length) {
+      if (!inArray) {
+        arrayStartRegex.lastIndex = pos;
+        const marker = arrayStartRegex.exec(text);
+        if (!marker) {
+          rest = text.slice(Math.max(pos, text.length - markerTailLength));
+          break;
+        }
+        dataFound = true;
+        inArray = true;
+        pos = arrayStartRegex.lastIndex;
+      } else if (escaped) {
+        escaped = false;
+        pos++;
+      } else {
+        tokenRegex.lastIndex = pos;
+        const token = tokenRegex.exec(text);
+        if (!token) {
+          break;
+        }
+        pos = tokenRegex.lastIndex;
+        const c = token[0];
+        if (inString) {
+          if (c === "\\") {
+            escaped = true;
+          } else if (c === "\"") {
+            inString = false;
+          }
+        } else if (c === "\"") {
+          inString = true;
+        } else if ((c === "{") || (c === "[")) {
+          if (depth === 0) {
+            itemStart = token.index;
+          }
+          depth++;
+        } else if ((c === "}") || (c === "]")) {
+          if (depth === 0) {
+            inArray = false; // end of the array of items
+          } else if (--depth === 0) {
+            itemPieces.push(text.slice(itemStart, pos));
+            items.push(JSON.parse(itemPieces.join("")));
+            itemPieces = [];
+          }
+        }
+      }
+    }
+    if (inArray && (depth > 0)) {
+      itemPieces.push(text.slice(itemStart));
+    }
+  }
+  if (!dataFound || inArray) {
+    throw new Error(`${file.name}: ${dataFound ? "the archive data is not complete" : "no archive data was found"}.`);
+  }
+  return items;
 }
