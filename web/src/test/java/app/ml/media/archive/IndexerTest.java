@@ -333,7 +333,10 @@ public class IndexerTest {
             return;
         }
 
-        Pattern pattern = Pattern.compile("(?s)^(.*?sourceData\\s*=\\s*)(.*?)(,\\s*DUMMY_REPLACEMENT_CONST\\s*=\\s*0.*)$");
+        // The data is in its own <script> elements directly before the app <script> element (see downloadLargeJSONAsHTML in indexer.js): <script>let sourceData=[...];</script>
+        // and, only if the data does not fit into one <script> element, <script>sourceData=sourceData.concat([...]);</script> elements after it. Group 2 is the data from the first "[" to the last "]"
+        // (with the <script> boundaries between them), group 1 and group 3 are the text before and after it.
+        Pattern pattern = Pattern.compile("(?s)^(.*?<script>let sourceData=)(.*?)(\\)?;</script>(?!<script>sourceData=sourceData\\.concat\\().*)$");
         Matcher expectedMatcher = pattern.matcher(expected);
         Matcher actualMatcher = pattern.matcher(actual);
 
