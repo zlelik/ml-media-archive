@@ -244,7 +244,7 @@
   transition: fill 0.3s ease;
 }
 
-/* Selected toggle button: the whole icon (also its frame) is darker, 70% brightness: #2694E8 -> #1B68A2 */
+/* Selected toggle button: the whole icon (also its frame) is darker, 75% brightness: #2694E8 -> #1D6FAE */
 .svg-btn.selected .choose-objects-icon {
   filter: brightness(75%);
 }

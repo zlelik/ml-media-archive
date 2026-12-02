@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "ml-media-archive"
-version = "3.0.0"
+version = "3.1.0"
 description = "ML Media Archive indexer (Python implementation) -- CLI that builds the same searchable HTML archive as the HTML+JS app."
 requires-python = ">=3.10"
 license = { text = "See repository LICENSE" }

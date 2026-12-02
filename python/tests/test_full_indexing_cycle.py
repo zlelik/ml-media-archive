@@ -93,9 +93,16 @@ def _effective_similarity(expected: str, actual: str) -> float:
 
 
 def _extract_source_data(html: str):
+    # Old format (archives written before the data had its own <script> elements): sourceData=[...] in the app script.
     m = re.search(r"sourceData\s*=\s*(\[.*?\])\s*,\s*DUMMY_REPLACEMENT_CONST", html, re.S)
-    assert m, "sourceData section not found in archive"
-    return json.loads(m.group(1))
+    if m:
+        return json.loads(m.group(1))
+    # Current format (see write_archive): let sourceData=[...]; and, for a large archive,
+    # sourceData=sourceData.concat([...]); in data <script> elements before the app script.
+    arrays = re.findall(r"<script>(?:let sourceData=|sourceData=sourceData\.concat\()(\[.*?\])\)?;</script>",
+                        html, re.S)
+    assert arrays, "sourceData section not found in archive"
+    return [item for array in arrays for item in json.loads(array)]
 
 
 def _normalize_previews(records):
@@ -119,6 +126,7 @@ def test_full_indexing_cycle(tmp_path):
         "--ocr-enabled", "true",
         "--ocr-languages", "eng,fra,nld",
         "--log-level", "WARNING",
+        "--offline-wait", "0",
     ])
     assert rc == 0
     assert output.is_file()

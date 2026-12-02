@@ -1,0 +1,13 @@
+# Text files are stored in git with LF line endings. In the working folder they can have CRLF (Windows) or LF (Linux)
+# line endings: git converts CRLF to LF on commit, and a file whose line endings are the only difference is not shown
+# as changed. A checkout writes the line endings of the operating system.
+* text=auto
+
+# Binary files are never converted (git also detects them by their content).
+*.dat binary
+*.jpg binary
+*.JPG binary
+*.MOV binary
+*.mp4 binary
+*.png binary
+*.zip binary

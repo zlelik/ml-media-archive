@@ -21,7 +21,9 @@ The project ships **two implementations of the same program, maintained in paral
 
 Both produce the same archive format (an AG-Grid viewer with a
 `sourceData = [ … ]` JSON array embedded inside), so an archive made by either
-implementation opens in the same UI.
+implementation opens in the same UI. The array is written in its own `<script>`
+elements before the viewer script, several of them for an archive with more than
+512 MB of data (Chrome and Edge do not run a longer `<script>` element).
 
 For every supported photo/video each implementation computes:
 
@@ -66,8 +68,9 @@ mvn clean package   # compile, build, run tests and keep temporary files
 ```
 
 `mvn clean verify` also packages the offline release
-`shared/releases/release_<version>.zip` (containing both the built `web/` app
-and the `python/` app).
+`shared/releases/release_<version>.zip` with the built web app. After that,
+`python tools/build_embedded.py` (in `python/`) adds the Python app to it as
+`python/indexer.py` (see "Python Implementation" below).
 
 ### Run
 
@@ -214,8 +217,9 @@ files. Pass `--no-zip` to only (re)generate `dist/indexer.py`.
 This means **to change the final archive viewer** you edit
 `web/src/main/webapp/archive-search.{html,css,js}`, then re-run `mvn clean verify`
 (in `web/`) and `python tools/build_embedded.py` (in `python/`); the change flows
-into the Python program. `dist/indexer.py` is a generated build artifact
-(git-ignored), shipped inside the release zip as `python/indexer.py`.
+into the Python program. `dist/indexer.py` is a generated build artifact (do not
+edit it by hand); it is kept in git and shipped inside the release zip as
+`python/indexer.py`.
 
 ### Run
 
@@ -224,6 +228,11 @@ into the Python program. `dist/indexer.py` is a generated build artifact
 # -i/--input is required; -o/--output defaults to a timestamped name in the current directory.
 python dist/indexer.py -i /path/to/media -o my_archive.html     # Linux/macOS
 python dist\indexer.py -i C:\path\to\media -o my_archive.html    # Windows
+
+# Merge archives into one, or update an old archive to the current viewer
+# (see "Ready Archive Merging/Updating App" below)
+python dist/indexer.py --merge archive1.html archive2.html -o merged_archive.html    # Linux/macOS
+python dist\indexer.py --merge archive1.html archive2.html -o merged_archive.html    # Windows
 ```
 
 Every web-UI control is available as a command-line parameter with the same
@@ -231,7 +240,7 @@ default value:
 
 | CLI flag | Web control | Default |
 |----------|-------------|---------|
-| `-i/--input` | Folder to Index | (required) |
+| `-i/--input` | Folder to Index | (required, unless `--merge` is given) |
 | `--models` | ML Models checkboxes | all three |
 | `--min-probability` | Min. Probability | `55` |
 | `--add-preview` | Add preview to index | `true` |
@@ -243,7 +252,10 @@ default value:
 | `--extract-exif` | Extract EXIF information | `true` |
 | `--device` | (WebGPU/WASM backend) | `auto` |
 | `--no-status` | (hides the status block) | off |
+| `--offline-wait` | ("Everything is loaded!" dialog, which closes itself after 7 minutes) | `420` (seconds) |
 | `-o/--output` | (the downloaded file) | `<timestamp>_media_archive.html` (in the current directory) |
+| `--merge` | Ready Archive Merging/Updating App: the archive files | (indexing) |
+| `--remove-preview` | Remove preview from merged archive | `false` |
 
 Run `python dist/indexer.py --help` for the full list.
 
@@ -255,13 +267,51 @@ current operation and the ML backend (CPU/GPU). Log lines scroll above it. The
 panel is automatically disabled when the output is redirected to a file or a
 pipe, and can be turned off explicitly with `--no-status`.
 
+Like the web app, the program first loads all selected models (on the first run
+they are downloaded from the Internet, later they come from the local Hugging Face
+cache) and then shows "Everything is loaded!" with the same message as the web
+app: from now on it works fully offline. In an interactive terminal it waits until
+Enter is pressed, at most `--offline-wait` seconds (default `420`, the 7 minutes
+of the web app's dialog), so there is time to disconnect from the Internet or to
+enable airplane mode before the files are processed. With `--offline-wait 0`, or
+when the input or the log is not a terminal, it does not wait.
+
+#### Ready Archive Merging/Updating App
+
+With `--merge` the program indexes nothing. Like the "Ready Archive
+Merging/Updating App" of the web UI, it reads the given archives (made by either
+implementation, also by older versions) and writes one new archive with all their
+items, in the given order, with the current viewer. With a single archive, it
+updates that archive to the current viewer (for example, to get the latest viewer
+fixes in an old archive). Duplicates are not removed, like in the web app. The
+archives are read and written item by item, so they can be larger than the
+memory. Wildcards such as `*.html` are expanded on Windows as well.
+
+```bash
+# Merge two archives into one
+python dist/indexer.py --merge archive1.html archive2.html -o merged_archive.html
+
+# Merge all archives of a folder, without the preview images (a smaller archive)
+python dist/indexer.py --merge /path/to/archives/*.html -o merged_archive.html --remove-preview true
+
+# Update an old archive to the current viewer (one archive; -o can also be the same file)
+python dist/indexer.py --merge old_archive.html -o updated_archive.html
+```
+
+On Windows:
+
+```bat
+python dist\indexer.py --merge C:\path\to\archives\*.html -o merged_archive.html
+python dist\indexer.py --merge old_archive.html -o updated_archive.html
+```
+
 ### Development and Testing
 
 ```
 python/
 ├── src/ml_media_archive/indexer.py   # the implementation (logic only; empty data blobs)
 ├── tools/build_embedded.py           # embeds Maven's output into dist/indexer.py + the zip
-├── dist/indexer.py                   # generated, self-contained program (git-ignored)
+├── dist/indexer.py                   # generated, self-contained program (kept in git)
 ├── pyproject.toml
 ├── requirements.txt
 └── tests/                            # pytest tests
@@ -271,7 +321,8 @@ python/
 data blobs are empty. `tools/build_embedded.py` (after a Maven build) writes the
 ready-to-run, self-contained `dist/indexer.py` — the file shipped in the release
 zip as `python/indexer.py`. `python/` keeps no copy of the `web/` archive-search
-files, and `dist/` is git-ignored.
+files. `dist/indexer.py` is kept in git: after changing `src/` or the viewer,
+rebuild it and commit it together with the change.
 
 The tests load the built `dist/indexer.py` (which has the data embedded), so
 build it first (`mvn clean verify` in `web/`, then `python tools/build_embedded.py`).
@@ -293,8 +344,8 @@ cd python
 
 - `tests/test_indexer.py` — fast, deterministic unit tests for the logic that
   must match the JavaScript version exactly (geocoding, EXIF date format, box
-  normalisation, OWL-ViT label enrichment, archive assembly). No model
-  downloads.
+  normalisation, OWL-ViT label enrichment, archive assembly, archive reading and
+  merging). No model downloads.
 - `tests/test_full_indexing_cycle.py` — the Python equivalent of the JavaScript
   `IndexerTest.fullIndexingCycleTest`. It is **disabled by default** (like its
   Java counterpart) and runs the full ML pipeline over the sample media, then

@@ -5,7 +5,8 @@ ML Media Archive Indexer -- Python implementation.
 This is a self-contained, command-line port of the HTML+JavaScript indexer that
 lives in ``web/src/main/webapp/`` (indexer.js / index.html). It produces the same
 self-contained, searchable HTML archive: a single ``*_media_archive.html`` file
-with a ``sourceData = [...]`` JSON array embedded inside the AG-Grid based viewer.
+with the AG-Grid based viewer and the ``sourceData`` JSON array, which is written in
+its own ``<script>`` elements before the viewer script (see ``write_archive``).
 
 The program walks a folder of photos and videos and, for every supported file,
 computes:
@@ -27,6 +28,10 @@ Every option that the web UI exposes as a form control is available here as a
 command-line parameter with the same default value. With no arguments the
 program behaves like the web app started with its default settings.
 
+With ``--merge`` it is the "Ready Archive Merging/Updating App" of the web UI
+instead: it merges ready archives (also from older versions) into one new
+archive with the current viewer, or updates a single archive to it.
+
 The cities database, the OWL-ViT label definitions and the final HTML viewer
 template are all embedded in this single file (see the EMBEDDED DATA section at
 the bottom), so no companion files are required at runtime.
@@ -37,6 +42,7 @@ from __future__ import annotations
 import argparse
 import base64
 import datetime as _dt
+import glob
 import gzip
 import hashlib
 import io
@@ -48,6 +54,7 @@ import re
 import shutil
 import subprocess
 import sys
+import textwrap
 import time
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
@@ -56,7 +63,7 @@ from typing import Any, Dict, List, Optional, Tuple
 # need them) so that ``--help`` and argument parsing work even before the heavy
 # ML stack is installed.
 
-__version__ = "3.0.0"
+__version__ = "3.1.0"
 
 NOT_AVAILABLE = "N/A"
 FILE_PROCESSING_STATUS_SUCCESS = "Success"
@@ -849,6 +856,23 @@ class ModelRegistry:
             generated_text, task=task, image_size=(img.size[0], img.size[1]))
         return parsed.get(task, "")
 
+    # -- all selected models ----------------------------------------------
+    def load_selected_models(self) -> List[str]:
+        """Load all selected models now, like the web app does before it processes the
+        files (on the first run they are downloaded from the Internet). Return the names of
+        the models that could not be loaded: like in the web app, the error is logged and the
+        processing continues (these models are tried again for every file)."""
+        failed = []
+        for name, load in ((MODEL_DETR, self._ensure_detr), (MODEL_OWLVIT, self._ensure_owlvit),
+                           (MODEL_FLORENCE, self._ensure_florence)):
+            if name in self.selected:
+                try:
+                    load()
+                except Exception as err:  # parity with the JS try/catch around loadModel()
+                    logger.error("Error during model %s loading: %s", name, err)
+                    failed.append(name)
+        return failed
+
 
 # ---------------------------------------------------------------------------
 # Detection + OCR orchestration
@@ -1081,16 +1105,260 @@ class _DateAwareEncoder(json.JSONEncoder):
         return super().default(o)
 
 
+# Max. length (JavaScript string length: UTF-16 code units) of the text of one <script>
+# element. Chrome and Edge skip a <script> element with a longer text: 2^29 - 24 (max.
+# string length of their JavaScript engine V8) - 1. Mirrors maxScriptLength in
+# downloadLargeJSONAsHTML (indexer.js).
+MAX_SCRIPT_LENGTH = 536870887
+
+_SURROGATE_RE = re.compile("[\ud800-\udfff]")
+
+
+class ArchiveError(Exception):
+    """The archive cannot be created (the message is meant for the user)."""
+
+
+def _finite_or_none(value):
+    """``value`` with NaN and Infinity replaced by None (recursively)."""
+    if isinstance(value, float):
+        return value if math.isfinite(value) else None
+    if isinstance(value, dict):
+        return {key: _finite_or_none(v) for key, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_finite_or_none(v) for v in value]
+    return value
+
+
+def item_to_json(item) -> str:
+    """JSON text of one data item, like ``JSON.stringify(item)`` in the web app.
+
+    NaN and Infinity (e.g. Pillow returns NaN for an EXIF value 0/0) are written as null,
+    like ``JSON.stringify`` does: ``NaN`` is not valid JSON, so the web app could not merge
+    the archive. A lone surrogate (e.g. from a file name that is not valid UTF-8) cannot be
+    written as UTF-8, so it is written as an escape sequence (``\\udce9``), like
+    ``JSON.stringify`` does.
+    """
+    try:
+        text = json.dumps(item, cls=_DateAwareEncoder, ensure_ascii=False, separators=(",", ":"),
+                          allow_nan=False)
+    except ValueError:  # NaN or Infinity
+        text = json.dumps(_finite_or_none(item), cls=_DateAwareEncoder, ensure_ascii=False,
+                          separators=(",", ":"))
+    if not text.isascii():
+        text = _SURROGATE_RE.sub(lambda m: f"\\u{ord(m.group()):04x}", text)
+    return text
+
+
+def js_string_length(text: str) -> int:
+    """Length of ``text`` as a JavaScript string (UTF-16 code units: a character above
+    U+FFFF counts twice)."""
+    if text.isascii():
+        return len(text)
+    return len(text.encode("utf-16-le", "surrogatepass")) // 2
+
+
+def write_archive(items, out) -> None:
+    """Write the archive (FINAL_HTML with the data items) to the binary stream ``out``.
+
+    Port of downloadLargeJSONAsHTML (indexer.js). The data is written as an array like in
+    the app script, but in its own <script> elements directly before the app <script>
+    element, because the browser skips a <script> element with a longer text than
+    MAX_SCRIPT_LENGTH (white page without an error, i.e. an archive with more than about
+    512 MB of data does not open). The first data <script> element is
+    ``let sourceData=[item,item,...];`` and only if the data does not fit into it, the next
+    ones are ``sourceData=sourceData.concat([item,item,...]);``. One item is never split
+    between two data <script> elements. The declaration of sourceData in the app script is
+    removed.
+    """
+    parts = load_final_html().split("{source_data}")
+    # the app <script> element is the last one before {source_data}
+    app_script_start = parts[0].rfind("<script>")
+    if (len(parts) != 2 or app_script_start < 0 or parts[0].find("</script>", app_script_start) >= 0
+            or not parts[0].endswith("sourceData=") or not parts[1].startswith(",")):
+        raise ArchiveError("FINAL_HTML must have sourceData={source_data}, inside the app <script> element.")
+
+    def write(text: str) -> None:
+        out.write(text.encode("utf-8"))
+
+    write(parts[0][:app_script_start])
+    script_end = None  # end of the text of the open data <script> element (None: no data <script> element is open yet)
+    script_length = 0  # length of the text of the open data <script> element
+    for item in items:
+        item_str = item_to_json(item)
+        item_length = js_string_length(item_str)
+        if script_end is not None and script_length + 1 + item_length <= MAX_SCRIPT_LENGTH:
+            write("," + item_str)  # the item fits into the open data <script> element
+            script_length += 1 + item_length
+            continue
+        # a new data <script> element
+        start, end = (("let sourceData=[", "];") if script_end is None
+                      else ("sourceData=sourceData.concat([", "]);"))
+        if len(start) + item_length + len(end) > MAX_SCRIPT_LENGTH:
+            file_name = item.get("fileName") if isinstance(item, dict) else None
+            raise ArchiveError(
+                f'The archive cannot be created. The data of the file "{file_name}" is too large: '
+                f'{item_length} characters (max. {MAX_SCRIPT_LENGTH - len(start) - len(end)}).')
+        if script_end is not None:
+            write(script_end + "</script>")
+        write("<script>" + start + item_str)
+        script_end = end
+        script_length = len(start) + item_length + len(end)
+    # close the last data <script> element (without items: let sourceData=[];)
+    write(script_end + "</script>" if script_end is not None else "<script>let sourceData=[];</script>")
+    # sourceData is declared by the first data <script> element: remove "sourceData={source_data}," from the app script
+    write(parts[0][app_script_start:-len("sourceData=")])
+    write(parts[1][1:])
+
+
+def write_archive_file(items, output_path: Path) -> int:
+    """Write the archive to ``output_path`` (see write_archive) and return its size in bytes.
+
+    The archive is written to ``<output>.part`` first and renamed at the end, so a failed
+    run does not leave a half-written archive behind.
+    """
+    part_path = output_path.with_name(output_path.name + ".part")
+    try:
+        with open(part_path, "wb") as out:
+            write_archive(items, out)
+        os.replace(part_path, output_path)
+    except BaseException:
+        try:
+            part_path.unlink()
+        except OSError:
+            pass
+        raise
+    return output_path.stat().st_size
+
+
 def build_archive_html(processed_files: List[dict]) -> str:
-    template = load_final_html()
-    source_data = json.dumps(processed_files, cls=_DateAwareEncoder,
-                             ensure_ascii=False, separators=(",", ":"))
-    return template.replace("{source_data}", source_data)
+    """Return the archive as a string (see write_archive)."""
+    out = io.BytesIO()
+    write_archive(processed_files, out)
+    return out.getvalue().decode("utf-8")
 
 
 def current_timestamp_filename() -> str:
     now = _dt.datetime.now()
     return now.strftime("%Y%m%d_%H%M%S") + "_media_archive.html"
+
+
+# ---------------------------------------------------------------------------
+# Archive merging / updating (the "Ready Archive Merging/Updating App" of the web UI)
+# ---------------------------------------------------------------------------
+_ARRAY_START_RE = re.compile(r"sourceData=\[|sourceData\.concat\(\[")  # start of an array of items
+_MARKER_TAIL_LENGTH = len("sourceData.concat([") - 1
+_WHITESPACE_RE = re.compile(r"[ \t\n\r]*")
+
+
+def iter_archive_items(path: Path, chunk_size: int = 1 << 24):
+    """Yield the data items of an archive file, one by one.
+
+    Port of readArchiveData (indexer.js). It reads archives in the old format (all items in
+    sourceData=[...] in the app script, also from older versions of both programs) and in the
+    current format (let sourceData=[...]; and sourceData=sourceData.concat([...]); in data
+    <script> elements, see write_archive). The file is read in pieces of ``chunk_size``
+    characters and the items are parsed one by one, so an archive of any size can be read.
+    """
+    decoder = json.JSONDecoder()
+    data_found = in_array = eof = False
+    buf, pos = "", 0
+    with open(path, "r", encoding="utf-8", errors="replace", newline="") as f:
+        while True:
+            if not in_array:
+                marker = _ARRAY_START_RE.search(buf, pos)
+                if marker:
+                    data_found = in_array = True
+                    pos = marker.end()
+                    continue
+                if eof:
+                    break
+                # a start marker can be split between two pieces of the file: keep the end of this piece
+                buf, pos = buf[max(pos, len(buf) - _MARKER_TAIL_LENGTH):], 0
+            else:
+                pos = _WHITESPACE_RE.match(buf, pos).end()
+                if buf.startswith("]", pos):
+                    in_array = False  # end of the array of items
+                    pos += 1
+                    continue
+                if buf.startswith(",", pos):
+                    pos += 1
+                    continue
+                if pos < len(buf):
+                    try:
+                        item, end = decoder.raw_decode(buf, pos)
+                    except json.JSONDecodeError as err:
+                        # An item that is not complete in buf yet fails at its end (or in a string
+                        # that runs to the end). Anything else is not valid JSON.
+                        if not (err.msg.startswith("Unterminated string") or err.pos >= len(buf) - 16):
+                            raise ArchiveError(f"{path.name}: the archive data is not valid ({err}).") from None
+                    else:
+                        if end < len(buf) or eof:
+                            yield item
+                            pos = end
+                            continue
+                if eof:
+                    break
+                buf, pos = buf[pos:], 0  # keep the start of the item
+            # read at least as much as is in buf, so a large item is parsed only a few times
+            piece = f.read(max(chunk_size, len(buf)))
+            if piece:
+                buf += piece
+            else:
+                eof = True
+    if not data_found or in_array:
+        raise ArchiveError(f"{path.name}: "
+                           f"{'the archive data is not complete' if data_found else 'no archive data was found'}.")
+
+
+def read_archive_data(path: Path) -> List[Any]:
+    """Return all data items of an archive file (see iter_archive_items)."""
+    return list(iter_archive_items(path))
+
+
+def merge_archives(paths: List[Path], output_path: Path, remove_preview: bool = False) -> Tuple[int, int]:
+    """Merge archive files into a new archive with the current viewer and return
+    (number of items, size of the new archive in bytes).
+
+    Port of mergeArchive (indexer.js): the items of all files, in the given order (no
+    duplicates are removed), optionally without their preview image. With one file, the
+    archive is only updated to the current viewer. The items are streamed from the files to
+    the new archive, so the files can be larger than the memory. A file that cannot be read
+    stops the merging with an ArchiveError that names the file, and no archive is written.
+    ``output_path`` may be one of the files: it is replaced only at the end.
+    """
+    count = 0
+
+    def items():
+        nonlocal count
+        for path in paths:
+            logger.info("Reading %s", path)
+            file_count = 0
+            for item in iter_archive_items(path):
+                if remove_preview and isinstance(item, dict):
+                    item["previewData"] = ""
+                file_count += 1
+                yield item
+            logger.info("%s: %d items", path.name, file_count)
+            count += file_count
+
+    size = write_archive_file(items(), output_path)
+    return count, size
+
+
+def expand_archive_paths(patterns: List[str]) -> List[Path]:
+    """The archive files to merge. A pattern with wildcards (e.g. ``*.html``) that is not an
+    existing file is expanded here, because the Windows command line does not do it."""
+    paths = []
+    for pattern in patterns:
+        pattern = os.path.expanduser(pattern)
+        if any(c in pattern for c in "*?[") and not Path(pattern).exists():
+            matches = sorted(glob.glob(pattern))
+            if not matches:
+                raise ArchiveError(f"No archive file matches {pattern}")
+            paths.extend(Path(m) for m in matches)
+        else:
+            paths.append(Path(pattern))
+    return paths
 
 
 # ---------------------------------------------------------------------------
@@ -1425,10 +1693,20 @@ def build_arg_parser() -> argparse.ArgumentParser:
                     "All web-UI controls are available as parameters with identical defaults.",
         formatter_class=argparse.ArgumentDefaultsHelpFormatter,
     )
-    parser.add_argument("-i", "--input", dest="input", required=True,
-                        default=argparse.SUPPRESS,
-                        help="Folder to index (recursively). Mirrors the 'Folder to Index' "
-                             "picker. Required.")
+    # Either index a folder (-i) or merge/update ready archives (--merge).
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("-i", "--input", dest="input", default=argparse.SUPPRESS,
+                      help="Folder to index (recursively). Mirrors the 'Folder to Index' "
+                           "picker. Required, unless --merge is given.")
+    mode.add_argument("--merge", nargs="+", metavar="ARCHIVE", default=argparse.SUPPRESS,
+                      help="Instead of indexing: the 'Ready Archive Merging/Updating App'. Merges "
+                           "the given archive .html files (written by this program or by the web "
+                           "app, also by older versions) into one new archive with the current "
+                           "viewer, in the given order. With one file, the archive is updated to "
+                           "the current viewer. Wildcards like *.html are expanded.")
+    parser.add_argument("--remove-preview", type=_str2bool, default=False,
+                        help="With --merge: remove the preview images from the merged archive "
+                             "(the 'Remove preview from merged archive' checkbox).")
     parser.add_argument("-o", "--output", default=current_timestamp_filename(),
                         help="Output HTML file path. A bare filename is written to the current "
                              "directory. Defaults to a timestamped name.")
@@ -1458,6 +1736,11 @@ def build_arg_parser() -> argparse.ArgumentParser:
     parser.add_argument("--no-status", action="store_true",
                         help="Disable the live, fixed status panel (also off when "
                              "output is not a terminal).")
+    parser.add_argument("--offline-wait", type=float, default=DEFAULT_OFFLINE_WAIT_SECONDS,
+                        help="After all selected models are loaded ('Everything is loaded!'), wait "
+                             "at most this many seconds for Enter, so there is time to disconnect "
+                             "from the Internet before the files are processed. Only in an "
+                             "interactive terminal. 0: do not wait.")
     parser.add_argument("--version", action="version", version=f"ml-media-archive {__version__}")
     return parser
 
@@ -1553,6 +1836,7 @@ def _log_effective_arguments(args: argparse.Namespace, folder: Path, output_path
     value; ``--input`` / ``--output`` are shown as the absolute paths in use.
     """
     values = dict(vars(args))
+    values.pop("remove_preview", None)  # used only with --merge
     values["input"] = str(folder)
     values["output"] = str(output_path)
     # Show input/output first, then the remaining options in parser order.
@@ -1563,22 +1847,78 @@ def _log_effective_arguments(args: argparse.Namespace, folder: Path, output_path
     logger.info("\n".join(lines))
 
 
+# "Everything is loaded!" notice: mirrors disconnectFromInternetConfirmationDialog of the web app.
+OFFLINE_MESSAGE = (
+    "All required model data and scripts have been loaded from the Internet (or from the "
+    "local cache of an earlier run). If there is any lack of trust in this program "
+    "(personally, I would not trust it :)), it is possible to disconnect from the Internet or "
+    "enable airplane mode and continue working fully offline.")
+# Like the dialog of the web app, which closes itself (OK) after 420000 ms.
+DEFAULT_OFFLINE_WAIT_SECONDS = 420
+
+
+def _interactive_terminal() -> bool:
+    """Whether someone can read the log (stderr) and press Enter (stdin) in a terminal.
+    sys.__stderr__ is checked, because sys.stderr is replaced while the status panel is shown."""
+    try:
+        return bool(sys.stdin.isatty() and sys.__stderr__.isatty())
+    except Exception:
+        return False
+
+
+def wait_for_enter(timeout: float) -> bool:
+    """Wait until Enter is pressed in the terminal, at most ``timeout`` seconds.
+    Return True when Enter was pressed."""
+    if os.name == "nt":
+        import msvcrt
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            while msvcrt.kbhit():
+                if msvcrt.getwch() in ("\r", "\n"):
+                    return True
+            time.sleep(0.05)
+        return False
+    import select
+    if select.select([sys.stdin], [], [], timeout)[0]:
+        sys.stdin.readline()
+        return True
+    return False
+
+
+def offline_notice(reporter: "StatusReporter", wait_seconds: float) -> None:
+    """The "Everything is loaded!" dialog of the web app: all selected models are loaded,
+    so the program can work offline from now on. In an interactive terminal it waits until
+    Enter is pressed, at most ``wait_seconds`` (the dialog closes itself after 7 minutes),
+    so there is time to disconnect from the Internet before the files are processed."""
+    width = max(40, min(80, StatusReporter._term_width() - 1))
+    lines = ["Everything is loaded!"] + textwrap.wrap(OFFLINE_MESSAGE, width)
+    wait = wait_seconds > 0 and _interactive_terminal()
+    if wait:
+        lines.append(f"Press Enter to continue (it continues by itself after {wait_seconds:g} seconds).")
+    logger.info("\n".join(lines))
+    if wait:
+        reporter.set_operation("Everything is loaded! Waiting for Enter")
+        wait_for_enter(wait_seconds)
+
+
+LOG_FORMAT = "[%(asctime)s] %(levelname)s %(message)s"
+LOG_DATEFMT = "%Y-%m-%d %H:%M:%S"
+
+
 def run(args: argparse.Namespace) -> int:
     # The status panel is shown on an interactive terminal unless --no-status is
     # given (and never when stdout/stderr is redirected, e.g. to a file).
     show_status = not getattr(args, "no_status", False)
     reporter = StatusReporter(enabled=show_status if _stderr_is_tty() else False)
 
-    log_format = "[%(asctime)s] %(levelname)s %(message)s"
-    log_datefmt = "%Y-%m-%d %H:%M:%S"
     level = getattr(logging, str(args.log_level).upper(), logging.INFO)
     if reporter.enabled:
         # Route logs through the reporter so they scroll above the fixed panel.
         handler = reporter.logging_handler()
-        handler.setFormatter(logging.Formatter(log_format, log_datefmt))
+        handler.setFormatter(logging.Formatter(LOG_FORMAT, LOG_DATEFMT))
         logging.basicConfig(level=level, handlers=[handler], force=True)
     else:
-        logging.basicConfig(level=level, format=log_format, datefmt=log_datefmt)
+        logging.basicConfig(level=level, format=LOG_FORMAT, datefmt=LOG_DATEFMT)
 
     folder = Path(args.input).expanduser().resolve()
     output_path = Path(args.output).expanduser().resolve()
@@ -1612,12 +1952,23 @@ def run(args: argparse.Namespace) -> int:
     reporter.start(len(files))
     reporter.set_backend(registry.device)
     processed_files: List[dict] = []
-    start = time.time()
 
     # Route any stray library output (e.g. model download/progress lines that
     # bypass logging) through the panel so it never corrupts the status block.
     try:
         with reporter.redirect_output():
+            # Like the web app: load all selected models before the files are processed
+            # (downloaded on the first run), then tell that the program can work offline.
+            reporter.set_operation("Loading selected ML models")
+            failed = registry.load_selected_models()
+            if failed:
+                logger.warning("Not all selected ML models could be loaded (%s), so the program "
+                               "does not work offline: these models are tried again for every "
+                               "file.", ", ".join(failed))
+            else:
+                offline_notice(reporter, args.offline_wait)
+            reporter.start(len(files))  # the processing time starts now, after loading and waiting
+            start = time.time()
             _index_all_files(files, folder, registry, opts, reporter, processed_files)
             reporter.set_operation("Full Processing is Completed")
     finally:
@@ -1626,9 +1977,38 @@ def run(args: argparse.Namespace) -> int:
     elapsed = time.time() - start
     logger.info("Processing finished in %.1fs. Indexed %d files.", elapsed, len(processed_files))
 
-    html = build_archive_html(processed_files)
-    output_path.write_text(html, encoding="utf-8")
-    logger.info("Archive written to %s (%s)", output_path, format_bytes(len(html.encode("utf-8"))))
+    try:
+        size = write_archive_file(processed_files, output_path)
+    except ArchiveError as err:
+        logger.error("%s", err)
+        return 1
+    logger.info("Archive written to %s (%s)", output_path, format_bytes(size))
+    return 0
+
+
+def run_merge(args: argparse.Namespace) -> int:
+    """--merge: the "Ready Archive Merging/Updating App" of the web UI (see merge_archives)."""
+    level = getattr(logging, str(args.log_level).upper(), logging.INFO)
+    logging.basicConfig(level=level, format=LOG_FORMAT, datefmt=LOG_DATEFMT)
+    output_path = Path(args.output).expanduser().resolve()
+    try:
+        paths = [p.expanduser().resolve() for p in expand_archive_paths(args.merge)]
+    except ArchiveError as err:
+        logger.error("%s", err)
+        return 2
+    logger.info("Running the archive merging/updating with the following arguments:\n"
+                "  --merge: %s\n  --remove-preview: %s\n  --output: %s",
+                ", ".join(str(p) for p in paths), args.remove_preview, output_path)
+    missing = [str(p) for p in paths if not p.is_file()]
+    if missing:
+        logger.error("Archive file not found: %s", ", ".join(missing))
+        return 2
+    try:
+        count, size = merge_archives(paths, output_path, args.remove_preview)
+    except (ArchiveError, OSError) as err:
+        logger.error("%s", err)
+        return 1
+    logger.info("Archive with %d items written to %s (%s)", count, output_path, format_bytes(size))
     return 0
 
 
@@ -1667,6 +2047,8 @@ def warn_missing_external_tools(opts: "Options", files: List[Path]) -> None:
 def main(argv: Optional[List[str]] = None) -> int:
     parser = build_arg_parser()
     args = parser.parse_args(argv)
+    if hasattr(args, "merge"):
+        return run_merge(args)
     return run(args)
 
 

@@ -4,6 +4,24 @@
 
 This document describes the changes for each version.
 
+# 3.1.0
+
+Large archives, a map fix and a new viewer button in both implementations, and the Python version gets the Ready Archive Merging/Updating App and the "Everything is loaded!" notice of the web app.
+
+## Change Log
+
+- Web: an archive bigger than about 512 MB (about 30,000 records) showed only a white page. The archive data is now in separate `<script>` elements, which was tested up to 1.7 GB and 110,000 records. The Ready Archive Merging/Updating App still reads old archives and can update them to the new format.
+- Web: the OpenStreetMap tiles were blocked when an archive was opened from disk, also in the presaved examples. Fixed.
+- Web: new "highlight objects by default" button in the header of the archive viewer; adjusted colors and titles for the header icons.
+- Python: archives written by the Python program get the same fixes and the new button (it embeds the 3.1.0 viewer and writes the data in the same separate `<script>` elements).
+- Python: new Ready Archive Merging/Updating App, like in the web app: `--merge archive1.html archive2.html ...` merges archives (also old ones, made by either implementation); with a single archive it updates that archive to the current viewer; `--remove-preview true` removes the preview images.
+- Python: like in the web app, all selected models are loaded first, then "Everything is loaded!" is shown, with time to disconnect from the Internet before the files are processed (`--offline-wait`, default 420 seconds).
+- Python: NaN and Infinity values (for example from EXIF data) are written as `null`, like JSON.stringify does, so the web app can read and merge such archives.
+- Tests: the full indexing cycle test (`IndexerTest.fullIndexingCycleTest`) works with the new archive format.
+- Build: the Azure pipeline uses JDK 25. Text files are stored with LF line endings (new `.gitattributes`); CRLF in the working folder is accepted.
+- Documentation: README examples for merging archives with the Python program; corrected statements about the release zip and `python/dist`.
+- Bumped the version from 3.0.0 to 3.1.0 (`web/pom.xml`, `python/pyproject.toml`).
+
 # 3.0.0
 
 Major release: the repository now hosts **two parallel implementations** of the
@@ -22,9 +40,8 @@ ML Media Archive indexer plus the assets they share.
     parameter with the same defaults. The whole program ships as a single
     self-contained `indexer.py`.
   - `shared/` — sample test data, release archives, demo page and model files.
-- The release archive `release_3.0.0.zip` now contains a `web/` folder (the
-  built HTML+JavaScript app) and a `python/` folder (the Python app), plus
-  `README.md` and `RELEASE.md`.
+- The release archive `release_3.0.0.zip` now also contains the Python app as
+  `python/indexer.py`, next to the files of the built HTML+JavaScript app.
 - Updated the Azure and GitHub build pipelines for the new `web/` location so
   the JavaScript build keeps working as before.
 - Bumped the version from 2.0.17 to 3.0.0 (`web/pom.xml`,
