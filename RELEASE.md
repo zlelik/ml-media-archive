@@ -4,6 +4,16 @@
 
 This document describes the changes for each version.
 
+# 3.1.1
+
+A small release after 3.1.0: GitHub recognizes the license of the project again, and the indexer loads the city data with the GeoNames attribution. The apps work as in 3.1.0.
+
+## Change Log
+
+- LICENSE: back to the plain Unlicense text, so that GitHub recognizes the license again. The third-party components and their licenses are listed in README.md ("Third-party components and licenses") and in THIRD-PARTY-NOTICES.txt.
+- Web: the indexer loads the city data from the gh-pages-v3.1.0 tag on jsDelivr instead of gh-pages-v2.0.10. These copies carry the GeoNames attribution; the data is the same.
+- Bumped the version from 3.1.0 to 3.1.1 (`web/pom.xml`, `python/pyproject.toml`).
+
 # 3.1.0
 
 Large archives, a map fix and a new viewer button in both implementations, and the Python version gets the Ready Archive Merging/Updating App and the "Everything is loaded!" notice of the web app.

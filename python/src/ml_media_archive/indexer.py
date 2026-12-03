@@ -63,7 +63,7 @@ from typing import Any, Dict, List, Optional, Tuple
 # need them) so that ``--help`` and argument parsing work even before the heavy
 # ML stack is installed.
 
-__version__ = "3.1.0"
+__version__ = "3.1.1"
 
 NOT_AVAILABLE = "N/A"
 FILE_PROCESSING_STATUS_SUCCESS = "Success"
