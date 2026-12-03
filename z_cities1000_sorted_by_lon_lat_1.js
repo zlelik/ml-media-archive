@@ -1,3 +1,4 @@
+/* City data: GeoNames cities1000 (https://www.geonames.org/), licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Changed: only some fields kept, country names added, sorted by longitude and latitude. */
 let cities1000a = [{name:"Egvekinot",altname:"Egvekinot,Egvekinota,Egvekinotas,Egwekinot,Egwiekinot,Egwjekinot,Ehgvekinot,Evgekinot,ai ge wei ji nuo te,aqwkynwt,aygwykynwt,eguvuekinoto,Ėgvekinot,Егвекинот,Егвекінот,Эгвекинот,Эгвекінот,Էգվեկինոտ,اقوکینوت,ایگویکینوت,エグヴェキノト,埃格韦基诺特",lat:66.32321,lon:-179.11838,country_code:"RU",country_name:"Russian Federation"},
 {name:"Tubou",altname:"Toumbo,Tubou,Tumbou",lat:-18.23652,lon:-178.81232,country_code:"FJ",country_name:"Fiji"},
 {name:"Leava",altname:"Leava,Sigave,Sigavé,Singave",lat:-14.29333,lon:-178.15833,country_code:"WF",country_name:"Wallis and Futuna"},

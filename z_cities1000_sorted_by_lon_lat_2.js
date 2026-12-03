@@ -1,3 +1,4 @@
+/* City data: GeoNames cities1000 (https://www.geonames.org/), licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Changed: only some fields kept, country names added, sorted by longitude and latitude. */
 let cities1000b = [
 {name:"Bortigali",altname:"Bortigali",lat:40.28268,lon:8.83946,country_code:"IT",country_name:"Italy"},
 {name:"Collinas",altname:"Collinas",lat:39.64059,lon:8.83955,country_code:"IT",country_name:"Italy"},
