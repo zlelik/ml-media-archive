@@ -21,8 +21,8 @@
   <script src="indexer.js" defer></script>
   <!-- <script src="z_cities1000_sorted_by_lon_lat.js" defer></script> -->
   <!-- The cities database is included from the jsdelivr because it is static file and will not change. It will help to save traffic on GitHub and Azure hosting. -->
-  <script src="https://cdn.jsdelivr.net/gh/zlelik/ml-media-archive@gh-pages-v2.0.10/z_cities1000_sorted_by_lon_lat_1.js"></script>
-  <script src="https://cdn.jsdelivr.net/gh/zlelik/ml-media-archive@gh-pages-v2.0.10/z_cities1000_sorted_by_lon_lat_2.js"></script>
+  <script src="https://cdn.jsdelivr.net/gh/zlelik/ml-media-archive@gh-pages-v3.1.0/z_cities1000_sorted_by_lon_lat_1.js"></script>
+  <script src="https://cdn.jsdelivr.net/gh/zlelik/ml-media-archive@gh-pages-v3.1.0/z_cities1000_sorted_by_lon_lat_2.js"></script>
   <script>const cities1000 = cities1000a.concat(cities1000b);</script>
 
   <link rel="stylesheet" href="indexer.css" type="text/css" />
@@ -167,7 +167,7 @@
   <br/><br/>
   <button id="start_merging_btn" disabled>Start Merging/Updating</button>
 </fieldset>
-<div style="text-align: center; width: 100%">Version: 3.1.0</div>
+<div style="text-align: center; width: 100%">Version: 3.1.1</div>
 <script type="module">
   import { pipeline, Florence2ForConditionalGeneration, AutoProcessor, AutoTokenizer, RawImage } from 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.7.2';
   window.pipeline = pipeline;
