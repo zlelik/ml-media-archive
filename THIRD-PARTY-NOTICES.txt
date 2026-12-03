@@ -1,0 +1,92 @@
+ML Media Archive - third-party components and data
+
+The code of ML Media Archive is released under the Unlicense (see LICENSE). The third-party components and data below are not covered by it; they keep their own licenses. They are part of the files that this project distributes: the generated archive HTML files, indexer.js (in the release zip and on GitHub Pages), the z_cities1000_sorted_by_lon_lat*.js files and python/indexer.py.
+
+Components that are only loaded or downloaded at runtime and not distributed with this project (jQuery, jQuery UI, Leaflet, Leaflet.draw, Transformers.js, Tesseract.js, exif-js, mediainfo.js, the ML models and the Python packages) are listed in the section "Third-party components and licenses" of README.md.
+
+
+AG Grid Community 33.2.2 (https://www.ag-grid.com/)
+Used in: every generated archive, so also in indexer.js and python/indexer.py.
+License: MIT
+
+The MIT License
+
+Copyright (c) 2015-2024 AG GRID LTD
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+
+Font Awesome Free icons (https://fontawesome.com)
+Used in: the buttons and the grid of the archive viewer.
+Font Awesome Free 6.7.2 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free Copyright 2025 Fonticons, Inc.
+Font Awesome Free v7.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free Copyright 2026 Fonticons, Inc.
+License: the icons are licensed under Creative Commons Attribution 4.0 (CC BY 4.0), https://creativecommons.org/licenses/by/4.0/
+
+
+OpenStreetMap (https://www.openstreetmap.org/copyright)
+Used in: the map of the archive viewer (tiles from tile.openstreetmap.org).
+© OpenStreetMap contributors. The map data is available under the Open Data Commons Open Database License (ODbL), https://opendatacommons.org/licenses/odbl/. The tiles are used according to the OSMF Tile Usage Policy, https://operations.osmfoundation.org/policies/tiles/
+
+
+GeoNames cities1000 (https://www.geonames.org/)
+Used in: z_cities1000_sorted_by_lon_lat*.js and python/indexer.py (the closest cities of photos and videos).
+License: Creative Commons Attribution 4.0 (CC BY 4.0), https://creativecommons.org/licenses/by/4.0/
+Changed: only some fields kept, country names added, sorted by longitude and latitude.
+
+
+LVIS v1 categories (https://www.lvisdataset.org/)
+Used in: the labels of the OWL-ViT model in indexer.js and python/indexer.py.
+License: the LVIS annotations are licensed under Creative Commons Attribution 4.0 (CC BY 4.0), https://creativecommons.org/licenses/by/4.0/
+
+
+WordNet 3.0 (https://wordnet.princeton.edu/)
+Used in: the synonyms and definitions of the LVIS categories (see above).
+License (https://wordnetcode.princeton.edu/3.0/LICENSE):
+
+WordNet Release 3.0
+
+This software and database is being provided to you, the LICENSEE, by
+Princeton University under the following license.  By obtaining, using
+and/or copying this software and database, you agree that you have
+read, understood, and will comply with these terms and conditions.:
+
+Permission to use, copy, modify and distribute this software and
+database and its documentation for any purpose and without fee or
+royalty is hereby granted, provided that you agree to comply with
+the following copyright notice and statements, including the disclaimer,
+and that the same appear on ALL copies of the software, database and
+documentation, including modifications that you make for internal
+use or for distribution.
+
+WordNet 3.0 Copyright 2006 by Princeton University.  All rights reserved.
+
+THIS SOFTWARE AND DATABASE IS PROVIDED "AS IS" AND PRINCETON
+UNIVERSITY MAKES NO REPRESENTATIONS OR WARRANTIES, EXPRESS OR
+IMPLIED.  BY WAY OF EXAMPLE, BUT NOT LIMITATION, PRINCETON
+UNIVERSITY MAKES NO REPRESENTATIONS OR WARRANTIES OF MERCHANT-
+ABILITY OR FITNESS FOR ANY PARTICULAR PURPOSE OR THAT THE USE
+OF THE LICENSED SOFTWARE, DATABASE OR DOCUMENTATION WILL NOT
+INFRINGE ANY THIRD PARTY PATENTS, COPYRIGHTS, TRADEMARKS OR
+OTHER RIGHTS.
+
+The name of Princeton University or Princeton may not be used in
+advertising or publicity pertaining to distribution of the software
+and/or database.  Title to copyright in this software, database and
+any associated documentation shall at all times remain with
+Princeton University and LICENSEE agrees to preserve same.

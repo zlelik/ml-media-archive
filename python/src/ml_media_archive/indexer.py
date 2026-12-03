@@ -2057,10 +2057,18 @@ def main(argv: Optional[List[str]] = None) -> int:
 # ---------------------------------------------------------------------------
 # These three blobs make the script self-contained. They are produced by
 # ``python/tools/build_embedded.py`` from the web project's data files:
-#   * CITIES_GZ_B64         -- z_cities1000_sorted_by_lon_lat_{1,2}.js
-#   * OWLVIT_LABELS_GZ_B64  -- labelsData from indexer.js
-#   * FINAL_HTML_GZ_B64     -- FINAL_HTML from the built target/indexer.js
+#   * CITIES_GZ_B64         -- z_cities1000_sorted_by_lon_lat_{1,2}.js: city data from GeoNames cities1000 (https://www.geonames.org/), licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/); changed: only some fields kept, country names added, sorted by longitude and latitude
+#   * OWLVIT_LABELS_GZ_B64  -- labelsData from indexer.js: LVIS v1 categories (https://www.lvisdataset.org/), licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/); their synonyms and definitions come from WordNet 3.0 (license below)
+#   * FINAL_HTML_GZ_B64     -- FINAL_HTML from the built target/indexer.js: contains AG Grid Community 33.2.2 (MIT, Copyright (c) 2015-2024 AG GRID LTD; the full license text is inside) and Font Awesome Free 6.7.2 and 7.2.0 icons (CC BY 4.0, https://fontawesome.com/license/free)
 # When empty, the loaders fall back to MEDIA_ARCHIVE_DATA_DIR (development mode).
+# All third-party licenses: THIRD-PARTY-NOTICES.txt (in the repository and in the release zip).
+# WordNet 3.0 license (https://wordnetcode.princeton.edu/3.0/LICENSE):
+#   WordNet Release 3.0
+#   This software and database is being provided to you, the LICENSEE, by Princeton University under the following license.  By obtaining, using and/or copying this software and database, you agree that you have read, understood, and will comply with these terms and conditions.:
+#   Permission to use, copy, modify and distribute this software and database and its documentation for any purpose and without fee or royalty is hereby granted, provided that you agree to comply with the following copyright notice and statements, including the disclaimer, and that the same appear on ALL copies of the software, database and documentation, including modifications that you make for internal use or for distribution.
+#   WordNet 3.0 Copyright 2006 by Princeton University.  All rights reserved.
+#   THIS SOFTWARE AND DATABASE IS PROVIDED "AS IS" AND PRINCETON UNIVERSITY MAKES NO REPRESENTATIONS OR WARRANTIES, EXPRESS OR IMPLIED.  BY WAY OF EXAMPLE, BUT NOT LIMITATION, PRINCETON UNIVERSITY MAKES NO REPRESENTATIONS OR WARRANTIES OF MERCHANT- ABILITY OR FITNESS FOR ANY PARTICULAR PURPOSE OR THAT THE USE OF THE LICENSED SOFTWARE, DATABASE OR DOCUMENTATION WILL NOT INFRINGE ANY THIRD PARTY PATENTS, COPYRIGHTS, TRADEMARKS OR OTHER RIGHTS.
+#   The name of Princeton University or Princeton may not be used in advertising or publicity pertaining to distribution of the software and/or database.  Title to copyright in this software, database and any associated documentation shall at all times remain with Princeton University and LICENSEE agrees to preserve same.
 CITIES_GZ_B64 = ""
 OWLVIT_LABELS_GZ_B64 = ""
 FINAL_HTML_GZ_B64 = ""

@@ -232,6 +232,9 @@
                     <include name="z_cities1000_sorted_by_lon_lat_2.js" />
                     <include name="loading.png" />
                   </fileset>
+                  <fileset dir="${project.basedir}/..">
+                    <include name="THIRD-PARTY-NOTICES.txt" />
+                  </fileset>
                 </zip>
 
                 <echo level="info">Delete unnecessary files [verify phase]</echo>

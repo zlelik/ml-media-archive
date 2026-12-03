@@ -355,6 +355,45 @@ cd python
 
 ---
 
+## Third-party components and licenses
+
+The code of this project is released under the Unlicense (see [License](#license)).
+The third-party components and data below keep their own licenses. Credits and
+license notices are required only for the parts that are **bundled** into the
+files this project distributes (the generated archives, the release zip, GitHub
+Pages and `python/indexer.py`) and for the map. These notices are kept in those
+files and in [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt), which is also in
+the release zip. The other components are loaded or downloaded at runtime.
+
+| Component | License | How it is used | Required credit / notice |
+|-----------|---------|----------------|--------------------------|
+| [AG Grid Community](https://www.ag-grid.com/) 33.2.2 | [MIT](https://unpkg.com/ag-grid-community@33.2.2/LICENSE.txt) | **Bundled** into every generated archive (so also into `indexer.js` and `python/indexer.py`): the grid of the archive viewer | Copyright (c) 2015-2024 AG GRID LTD, with the MIT license text (in the viewer and in THIRD-PARTY-NOTICES.txt) |
+| [Font Awesome Free](https://fontawesome.com) 6.7.2 and 7.2.0 icons | [CC BY 4.0](https://fontawesome.com/license/free) | **Bundled**: icons of the archive viewer | Font Awesome Free by @fontawesome, Copyright 2025 and 2026 Fonticons, Inc. (comment next to each icon) |
+| [OpenStreetMap](https://www.openstreetmap.org/copyright) | Map data: [ODbL](https://opendatacommons.org/licenses/odbl/); tiles: [OSMF Tile Usage Policy](https://operations.osmfoundation.org/policies/tiles/) | Map tiles of the archive viewer, loaded from tile.openstreetmap.org | © OpenStreetMap contributors, shown on the map |
+| [GeoNames](https://www.geonames.org/) cities1000 | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | **Bundled**: city data in `z_cities1000_sorted_by_lon_lat*.js` and `python/indexer.py` (closest cities of photos and videos). Changed: only some fields kept, country names added, sorted by longitude and latitude | GeoNames, CC BY 4.0 (comment at the top of the city data files) |
+| [LVIS](https://www.lvisdataset.org/) v1 categories | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | **Bundled**: labels of the OWL-ViT model in `indexer.js` and `python/indexer.py` | LVIS, CC BY 4.0 (comment next to the labels) |
+| [WordNet](https://wordnet.princeton.edu/) 3.0 | [WordNet 3.0 license](https://wordnetcode.princeton.edu/3.0/LICENSE) | **Bundled**: synonyms and definitions of the LVIS categories | WordNet 3.0 Copyright 2006 by Princeton University. All rights reserved. (full license next to the labels) |
+| [jQuery](https://jquery.com/) 3.7.1 | MIT | Loaded from code.jquery.com by the indexing page | — |
+| [jQuery UI](https://jqueryui.com/) 1.14.1 | MIT | Loaded from code.jquery.com by the indexing page, with its Cupertino theme | — |
+| [Transformers.js](https://github.com/huggingface/transformers.js) 3.7.2 | Apache-2.0 (its ONNX Runtime Web: MIT) | Loaded from cdn.jsdelivr.net by the indexing page | — |
+| [Tesseract.js](https://github.com/naptha/tesseract.js) 6.0.1 | Apache-2.0 | Loaded from cdn.jsdelivr.net by the indexing page, with its OCR language data | — |
+| [exif-js](https://github.com/exif-js/exif-js) 2.3.0 | MIT | Loaded from cdnjs.cloudflare.com by the indexing page | — |
+| [mediainfo.js](https://github.com/buzz/mediainfo.js) | BSD-2-Clause | Loaded from unpkg.com by the indexing page | — |
+| [Leaflet](https://leafletjs.com/) 1.9.4 | BSD-2-Clause | Loaded from unpkg.com by the archive viewer (map) | — |
+| [Leaflet.draw](https://github.com/Leaflet/Leaflet.draw) 1.0.4 | MIT | Loaded from unpkg.com by the archive viewer (area selection on the map) | — |
+| Models [DETR-ResNet-50](https://huggingface.co/facebook/detr-resnet-50), [OWL-ViT](https://huggingface.co/google/owlvit-base-patch32), [Florence-2](https://huggingface.co/microsoft/Florence-2-base) | Apache-2.0, Apache-2.0, MIT | Downloaded from Hugging Face at runtime (the web app uses their ONNX versions) | — |
+| Python packages of `python/requirements.txt`, [Tesseract OCR](https://github.com/tesseract-ocr/tesseract), FFmpeg (`ffprobe`) | Their own licenses, for example PyTorch: BSD-3-Clause, Transformers: Apache-2.0, Pillow: MIT-CMU, OpenCV: Apache-2.0, Tesseract: Apache-2.0, FFmpeg: LGPL-2.1 or later (GPL in some builds) | Installed by the user | — |
+
+## License
+
+The code of this project is released under the [Unlicense](LICENSE) (public
+domain). It covers only the code written for this project: the third-party
+components and data listed in
+[Third-party components and licenses](#third-party-components-and-licenses) keep
+their own licenses (see also [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt)).
+
+---
+
 ## Issues and contributions
 
 Please report suggestions, bugs or comments on the GitHub

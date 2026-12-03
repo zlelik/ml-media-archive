@@ -20,6 +20,7 @@ Large archives, a map fix and a new viewer button in both implementations, and t
 - Tests: the full indexing cycle test (`IndexerTest.fullIndexingCycleTest`) works with the new archive format.
 - Build: the Azure pipeline uses JDK 25. Text files are stored with LF line endings (new `.gitattributes`); CRLF in the working folder is accepted.
 - Documentation: README examples for merging archives with the Python program; corrected statements about the release zip and `python/dist`.
+- Licenses: new section "Third-party components and licenses" in README.md and a new THIRD-PARTY-NOTICES.txt, which is also in the release zip. The bundled AG Grid (with its MIT text), Font Awesome icons, GeoNames city data, LVIS labels and WordNet (with its license) carry their notices in the code and in `python/indexer.py`, the OpenStreetMap credit on the map links to its copyright page, and LICENSE notes that third-party components keep their own licenses.
 - Bumped the version from 3.0.0 to 3.1.0 (`web/pom.xml`, `python/pyproject.toml`).
 
 # 3.0.0

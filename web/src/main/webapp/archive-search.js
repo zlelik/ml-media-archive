@@ -364,7 +364,7 @@ const OSM_APP_NAME = "ML-Media-Archive"; /* Name of this application. It is sent
 
 function createOsmTileLayer() {
   const options = {
-    attribution: "&copy; OpenStreetMap contributors",
+    attribution: "&copy; <a href='https://www.openstreetmap.org/copyright' target='_blank'>OpenStreetMap</a> contributors",
     referrerPolicy: "strict-origin-when-cross-origin" /* Used when the page is opened from a web server (http:// or https://). */
   };
   if (window.location.protocol !== "file:") {

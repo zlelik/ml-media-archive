@@ -262,6 +262,7 @@ svg {
   fill: #2694E8;
 }
 
+/* Icon of the photo links in the grid (Font Awesome Free 6.7.2 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free Copyright 2025 Fonticons, Inc.) */
 .svg-link-photo {
   color: #2694E8;
   display: inline-block;
@@ -273,6 +274,7 @@ svg {
   text-decoration: none;
 }
 
+/* Icon of the video links in the grid (Font Awesome Free 6.7.2 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free Copyright 2025 Fonticons, Inc.) */
 .svg-link-video {
   display: inline-block;
   width: 16px;
@@ -283,6 +285,7 @@ svg {
   text-decoration: none;
 }
 
+/* Icon of the links to other files in the grid (Font Awesome Free 6.7.2 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free Copyright 2025 Fonticons, Inc.) */
 .svg-link-unknown {
   display: inline-block;
   width: 16px;
